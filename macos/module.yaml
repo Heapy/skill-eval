@@ -1,0 +1,2 @@
+product: macos/app
+dependencies: [//engine]

@@ -1,0 +1,2 @@
+product: linux/app
+dependencies: [//engine]

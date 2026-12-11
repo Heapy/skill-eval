@@ -1,0 +1,1 @@
+Read the ticket number in number.txt and write its warehouse label to label.txt, with one trailing newline.
