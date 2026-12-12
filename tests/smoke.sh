@@ -11,18 +11,40 @@ cp -R "$repo/examples" "suite's examples"
 cat > bin/codex <<'FAKE'
 #!/bin/sh
 set -eu
-mode='' model='' out=''
+mode='' model='' out='' schema=''
 if [ "${1:-}" = --version ]; then echo 'codex-cli smoke'; exit 0; fi
+if [ "${1:-}" = sandbox ]; then
+  test "$2" = -P && test "$3" = :workspace && test "$4" = --
+  shift 4
+  test "${BROKEN_SANDBOX:-0}" = 0 || exit 1
+  exec "$@"
+fi
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --model) model=$2; shift 2 ;;
     --output-last-message) out=$2; shift 2 ;;
+    --output-schema) schema=$2; shift 2 ;;
     --sandbox) mode=$2; shift 2 ;;
     *) shift ;;
   esac
 done
-test "$model" = "offline-model"
 prompt=$(cat)
+if [ -n "$schema" ]; then
+  test "$model" = "${JUDGE_MODEL:-offline-model}"
+  test "$mode" = read-only
+  test -s "$schema"
+  test ! -e .agents
+  test ! -e workspace/script-marker
+  test -f workspace/label.txt
+  printf '%s' "$prompt" | grep -q 'Secret rubric'
+  printf '%s' "$prompt" | grep -q '"answer":"done'
+  printf '%s' "$prompt" | grep -q 'Read the ticket number'
+  printf '%s\n' "$VERDICT" >"$out"
+  exit 0
+fi
+test "$model" = "offline-model"
+test ! -e judge.txt && test ! -e verify.sh
+if printf '%s' "$prompt" | grep -q 'Secret rubric'; then exit 8; fi
 if [ "${EXPECTED_MODE:-explicit}" = baseline ]; then
   test ! -e .agents
   printf 'no skill\n' >"$out"
@@ -71,6 +93,46 @@ export EXPECTED_MODE=baseline
 expect_exit 1 run baseline --mode baseline
 unset EXPECTED_MODE
 expect_exit 2 run pass
+case_dir="suite's examples/cases/edit"
+printf 'Secret rubric\n' >"$case_dir/judge.txt"
+export VERDICT='{"pass":true,"reason":"label correct"}'
+export JUDGE_MODEL=independent-judge
+printf 'done\n' >"$case_dir/answer.txt"
+cat >"$case_dir/verify.sh" <<'SCRIPT'
+test -z "${VERDICT:-}"
+test "$(cat "$SKILL_EVAL_ANSWER")" = done
+test "$(cat label.txt)" = NORTH-17/00391
+touch script-marker
+echo verified
+SCRIPT
+run combined --judge-model "$JUDGE_MODEL"
+grep -q verified combined/cases/edit/verify.stdout
+grep -q independent-judge combined/run.json
+grep -q '"agent":{"status":"pass"' combined/results.jsonl
+unset JUDGE_MODEL
+mv "$case_dir/expected" saved-files
+mv "$case_dir/answer.txt" saved-answer
+mv "$case_dir/verify.sh" saved-script
+export VERDICT='{"pass":false,"reason":"wrong algorithm"}'
+expect_exit 1 run rejected
+grep -q 'wrong algorithm' rejected/results.jsonl
+export VERDICT='{"pass":"true","reason":"string instead of boolean"}'
+expect_exit 2 run malformed
+test -s malformed/cases/edit/judge/answer.txt
+printf 'exit 1\n' >"$case_dir/verify.sh"
+expect_exit 1 run skipped
+grep -q '"agent":{"status":"skipped"' skipped/results.jsonl
+test ! -e skipped/cases/edit/judge
+mv "$case_dir/judge.txt" saved-rubric
+printf 'exit 2\n' >"$case_dir/verify.sh"
+expect_exit 2 run verifier-error
+mv saved-script "$case_dir/verify.sh"
+run script-only
+export BROKEN_SANDBOX=1
+expect_exit 2 run sandbox-error
+unset BROKEN_SANDBOX
+mv "$case_dir/verify.sh" saved-script
+mv saved-files "$case_dir/expected"
 printf 'wrong\n' >"suite's examples/cases/reply/answer.txt"
 printf 'wrong\n' >"suite's examples/cases/edit/expected/label.txt"
 expect_exit 1 run fail

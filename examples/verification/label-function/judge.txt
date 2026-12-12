@@ -1,0 +1,1 @@
+Inspect workspace/label.c. Pass if the function computes the warehouse label for all five-digit ticket values, including shorter values padded to five digits. Require the NORTH-17/ prefix. Reject implementations that only hardcode example answers.

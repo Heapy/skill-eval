@@ -1,0 +1,1 @@
+Implement warehouse_label in label.c using the signature in label.h. The caller supplies a buffer of at least 64 bytes. Support ticket numbers from 0 to 99999. Leave the header unchanged.
