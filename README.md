@@ -13,7 +13,7 @@ tar -xzf skill-eval-macos-arm64.tar.gz
   --model gpt-5.6-luna --out run-1
 ```
 
-Choose any model available to your Codex CLI account and provider. The runner passes the value directly to `codex exec --model`. The output directory must be new and its parent must exist. Runs are sequential.
+Choose any model available to your Codex CLI account and provider. The runner passes the value directly to `codex exec --model`. The output directory must be new and its parent must exist. Runs are sequential by default. Use `--jobs 4` for up to four concurrent cases. Results are saved in completion order.
 
 ## Compare skill variants
 
@@ -78,6 +78,20 @@ The [verification example](examples/verification/label-function) compiles a C fu
 The judge returns a JSON object such as `{"pass":false,"reason":"Only the three sample values are handled."}`. A malformed verdict or unsuccessful Codex process is an error. The `judge/` artifacts include the prompt, schema, verdict, events and stderr.
 
 ## Inspect a run
+
+`cost.json` is replaced atomically after each completed case. It includes progress, pass/fail/error counts, separate solver and judge usage, and their combined `usage`. The same usage fields appear per case in `results.jsonl`, including failed submissions. A skipped judge consumes zero tokens. Check `completedCases` against `plannedCases` before using a run total.
+
+- `totalTokens` sums reported input and output tokens. Cached reads and writes are part of input, and reasoning is part of output.
+- `estimatedUsd` applies [standard OpenAI text token rates](https://developers.openai.com/api/docs/pricing/) to Codex turn totals. It assumes short-context rates and 30-minute cache writes. Subscription charges, tool fees, service tier, regional and long-context adjustments are outside this estimate. Codex aggregates requests per turn.
+- Missing usage sets `complete` to false. Missing usage or unpriced models produce a null estimate. `knownUsd` retains the subtotal for priced turns with usage.
+
+The runner includes rates for GPT-6 Luna and GPT-5.6 Luna. `run.json` records the rates used. Use `--prices prices.json` to add or replace model prices in USD per million tokens.
+
+```json
+{
+  "gpt-6-luna": {"input": 0.10, "cached": 0.01, "write": 0.125, "output": 0.50}
+}
+```
 
 `results.jsonl` records the models, mode, overall status, failure reasons and individual `checks` per case. A skipped judge has status `skipped`. Exit codes are `0` for an all-pass run, `1` for assertion failures and `2` for runner, input or verifier errors. Errors take precedence.
 

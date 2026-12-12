@@ -3,4 +3,5 @@ product:
   platforms: [macosArm64, linuxX64, linuxArm64]
 dependencies:
   - com.squareup.okio:okio:3.18.2
+  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
   - org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0
